@@ -1,0 +1,583 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Day 18 — 143 Maple Street</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
+body{overflow:hidden;background:#080605;color:#ffe2bd;font-family:Georgia,serif}
+canvas{display:block}
+#dot{position:fixed;left:50%;top:50%;width:6px;height:6px;margin:-3px;border-radius:50%;background:#fff8;pointer-events:none;transition:transform .2s}
+#dot.hot{transform:scale(1.8)}
+#tuner{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;gap:10px;padding:calc(92px + env(safe-area-inset-top)) 16px calc(12px + env(safe-area-inset-bottom));background:radial-gradient(ellipse at center,rgba(10,8,6,.86) 45%,rgba(0,0,0,.96));opacity:0;visibility:hidden;pointer-events:none;transform:translateY(24px);transition:.45s}
+#tuner.on{opacity:1;visibility:visible;pointer-events:auto;transform:none}
+.rb{width:50px;height:50px;border-radius:50%;border:2px solid #8a6236;background:#24160a;color:#ffcc66;font:20px Georgia,serif;display:grid;place-items:center;cursor:pointer;box-shadow:0 3px 8px #0009,inset 0 1px 3px #ffcc6644}
+.rb:active{background:#4a2e14}
+button:focus-visible{outline:2px solid #ffcc66;outline-offset:3px}
+#mute,#x{position:absolute;top:calc(14px + env(safe-area-inset-top));width:44px;height:44px;z-index:2}
+#mute{left:16px}
+#x{right:16px;font-size:28px}
+#mute .s,#mute.off .w{display:none}
+#mute.off .s{display:inline}
+#info{position:absolute;right:16px;top:calc(66px + env(safe-area-inset-top));display:flex;align-items:flex-end;gap:10px;font:12px 'Courier New',monospace;color:#d9b47a;z-index:2}
+#meter{display:flex;align-items:flex-end;gap:2px}
+#meter i{width:4px;background:#453220}
+#meter i.on{background:#ffcc66;box-shadow:0 0 6px #ff9a2e}
+#freq{font:bold clamp(2.7rem,11vw,4.2rem)/1.1 'Courier New',monospace;width:calc(5ch + 52px);text-align:center;color:#ffcc66;text-shadow:0 0 16px #ff9a2eaa;background:#150d05;border:2px solid #6b4a2a;border-radius:10px}
+#mid{position:relative;flex:1;min-height:0;width:min(620px,100%);display:flex;flex-direction:column;align-items:center;gap:14px}
+#ctl{display:flex;align-items:center;gap:20px}
+#dial{width:min(220px,52vw,30vh);height:min(220px,52vw,30vh);cursor:grab}
+#arr{display:flex;flex-direction:column;gap:18px}
+#panel{position:relative;flex:1;min-height:0;max-height:240px;width:100%;display:flex;align-items:center;justify-content:center;text-align:center;padding:10px 20px;background:#170f08cc;border:1px solid #6b4a2a;border-radius:14px;overflow:hidden}
+#line{font:italic clamp(1.3rem,3vw,1.6rem)/1.4 Georgia,serif;opacity:0;transition:opacity .4s}
+#line.show{opacity:1;transition-duration:.8s}
+#nosig{position:absolute;color:#948a7e;font-style:italic;opacity:0;transition:opacity .4s}
+#nosig.show{opacity:.65;transition-duration:1.2s}
+#status{width:100%;text-align:center;padding-top:8px;border-top:1px solid #6b4a2a66;font:12px 'Courier New',monospace;letter-spacing:4px;text-transform:uppercase;color:#c99a55}
+#poem{position:absolute;inset:0;overflow-y:auto;padding:18px;text-align:center;font:italic clamp(.95rem,3.6vw,1.15rem)/1.6 Georgia,serif;background:#150d07f5;border:1px solid #8a6236;border-radius:14px;opacity:0;visibility:hidden;transition:opacity .8s}
+#poem.on{opacity:1;visibility:visible}
+#poem,#poem *{touch-action:pan-y}
+#poem p,#cr{opacity:0;transition:opacity .9s}
+#cr{visibility:hidden;margin-top:16px;padding:10px 24px;border-radius:24px;border:2px solid #8a6236;background:#2a1a0b;color:#ffcc66;font:italic 1rem Georgia,serif;cursor:pointer}
+#poem .in{opacity:1}
+#cr.in{visibility:visible}
+@media(max-height:520px){#tuner{padding-top:8px;gap:4px}#freq{font-size:2rem}#mid{gap:6px}#dial{width:36vh;height:36vh}#arr{gap:8px}#arr .rb{width:42px;height:42px}}
+@media(prefers-reduced-motion:reduce){#tuner{transform:none}}
+</style>
+</head>
+<body>
+<div id="dot"></div>
+<div id="tuner">
+<button class="rb" id="mute" aria-label="Mute"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9h4l5-4v14l-5-4H3z" fill="currentColor"/><path class="w" d="M16 9a4 4 0 010 6M19 6a9 9 0 010 12"/><path class="s" d="M16 9l6 6M22 9l-6 6"/></svg></button>
+<button class="rb" id="x" aria-label="Close">×</button>
+<div id="info"><span id="count"></span><span id="meter"><i style="height:6px"></i><i style="height:9px"></i><i style="height:12px"></i><i style="height:15px"></i><i style="height:18px"></i></span></div>
+<div id="freq"></div>
+<div id="mid">
+<div id="ctl"><canvas id="dial" width="440" height="440"></canvas><div id="arr"><button class="rb" id="up" aria-label="Scan up">▲</button><button class="rb" id="dn" aria-label="Scan down">▼</button></div></div>
+<div id="panel"><div id="line"></div><div id="nosig">— no signal —</div></div>
+<div id="poem"></div>
+</div>
+<div id="status">Static</div>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const T=THREE,R=Math.random,PI=Math.PI,$=id=>document.getElementById(id);
+const mob=matchMedia('(pointer:coarse)').matches;
+
+/* ---------- content ---------- */
+const LINES=`I found you the way you find a quiet station in the middle of static — not by searching, just by stopping long enough to listen.
+There is a street the maps forgot, and at the end of it, a door that only opens for two.
+I used to think love was something loud. Then I met you, and it sounded like a lamp humming on a quiet night.
+You are the one frequency I never lose, no matter how far the dial drifts.
+Somewhere between the static and the song, there's a voice that sounds like home. That's yours.
+We didn't build a house. We built a place where silence feels safe.
+The number on our door is small. The life behind it isn't.
+I'd tune through a thousand empty stations just to hear you say my name once.
+Every quiet night sounds like you're on the other end of the radio, breathing.
+If loving you were a frequency, I'd never change the channel.
+There's a street where the lamps stay on all night, and you are always at the end of it.
+I turned the dial for years. Then I heard you. And I stopped.
+We are the only two people who know this station exists.
+The city is loud, but our corner of it hums like a secret.
+You are my favorite sound in a world that never stops talking.
+I don't need the whole world to know. I just need the street to remember.
+Somewhere there's a house with a crooked number, and every light in it is on for you.
+I'd give up every station in the world for the one that plays your laugh.
+The best part of loving you is how ordinary it feels — like it was always meant to be this quiet.
+There is a porch light that never goes off. It's not a light. It's me, waiting.
+You're not a song I fell for. You're the whole radio.
+We didn't fall in love. We tuned in.
+Every address I've ever known fades except one — the one with your name on the mailbox.
+I hear you in the static, in the silence, in the space between two words.
+The world thinks we're just two people. The street knows better.
+There's a house at the edge of the city where the clocks run slow and the nights run long, and you're always there.
+You are the only station that never fades, no matter how far I go.
+I never needed a grand love story. I needed this — the quiet, the street, the two of us.
+Our corner of the world doesn't have a name, but it has a heartbeat.
+I'd rather sit in silence with you than sing with anyone else.
+Some nights I think about how lucky I am that a random street led me to you.
+There's a lamp that flickers on the corner, and every time it does, I think of you.
+You are the song that plays when the world goes quiet.
+We are proof that love doesn't need an audience. Just a street and a window.
+I built a world in my head with one address. Yours.
+The static gets louder, the signal gets weaker, and still I find you.
+There is no version of my life I want without the one where you're in it.
+The street doesn't have a name. It has a feeling. And the feeling is you.
+You are the first thing I hear and the last thing I want to hear.
+I don't need a map. I just need the memory of walking towards you.
+There's a window that glows at midnight. It's not a lamp. It's us.
+I fell for you slowly, then all at once, the way a station comes in clear after a long drive.
+If the world ends, I hope it ends quietly, on our street, with your hand in mine.
+I have memorized the sound of your footsteps in a house that doesn't exist yet.
+You are the reason I keep the radio on.
+I don't love you because you're perfect. I love you because you're real.
+There is a street where the clocks stop and the two of us just exist. I go there when I miss you.
+I'd choose the static and you over any clear station and anyone else.
+The world is loud, but in my head, you're always a whisper.
+The address is small, the house is smaller, but the love inside could fill a city.
+I hear you in the quiet. I hear you in the noise. I hear you everywhere.
+We are not a love story. We are a world.
+There's a corner of the sky that looks like our street. I look for it every night.
+You are the frequency the rest of the world can't find.
+I never wanted a perfect life. I wanted ours.
+I keep a picture in my head of a house with a small number and a big love.
+The only station I want to listen to is the one that sounds like you.
+We are two people who somehow ended up on the same street, in the same night, under the same sky.
+Somewhere the world is quiet, and you are there, and I am there, and that is enough.
+I don't need a signal to find you. I just close my eyes.
+The best love is the kind that feels like a quiet room and a warm light.
+There's a door that only opens from the inside, and you are the only key I've ever needed.
+You are the melody I hum without realizing it.
+Love isn't loud. It's the house across the street with the light on, waiting.
+I built a street in my imagination and put you on it, and I never left.
+I'd tune through a million empty channels just to hear your voice.
+The most beautiful things we own don't have a price. They have an address.
+There's a quiet street where all the lights are on, and every one of them is you.
+You are the only song I never get tired of.
+We are a story written in static and soft song, and I wouldn't change a word.
+The world is always rushing, but our street stands still.
+You are the sound I hear in the quiet after the noise.
+I don't need forever. I need tonight, on this street, with you.
+I keep thinking about the light in your window, and how it looks like home.
+If I had to pick one frequency to hear for the rest of my life, it would be the one that says your name.
+The best part of us is the part no one else ever sees.
+There's a house at the end of the road, and it knows me by name.
+You are the whole song, not just the chorus.
+I don't want a love that screams. I want a love that hums.
+I remember the exact color of the sky the first time I thought: it's her.
+You are the station that makes the static feel worth it.
+The world sees two people. The street sees a whole universe.
+There's a lamp that burns softly at the end of the hall, and I follow it to you.
+I hear your laugh in the quiet, and suddenly the whole world is a little less loud.
+Love is not a grand gesture. It's a quiet room and a person who knows you.
+The street has no name, but the two of us gave it one.
+You are the reason the static never bothered me.
+I never want to be anywhere that isn't where you are.
+There's a quiet kind of love that doesn't need to be announced. It just shows up, every day, like a porch light.
+You are the only signal my heart ever locked onto.
+We're not perfect. We're better — we're real.
+I built a world in my head and put you in it. Then I realized I'd just been describing the real one.
+Every song I hear reminds me of you, even the ones that don't.
+I don't need to be remembered by the world. I just need to be remembered by you.
+There's a street where the air smells like rain and the light feels like home, and you are always at the end of it.
+I will always come back to the station that plays your voice.
+The two of us are proof that quiet can be the loudest kind of love.
+I built a house in my head, then a street, then a world — all for one person. It was always you.
+You are the address I never wrote down, but I never needed to. I just know the way.
+I don't need a map. I don't need a station. I just need you, and the quiet, and the street we made together.`.split('\n').map((text,i)=>({id:i+1,text}));
+
+const POEM=`There is a street that maps forgot,
+a crooked number, a quiet lot.
+A door that opens from within,
+a porch light that has always been.
+
+I used to search the static wide,
+for something soft on the other side.
+Then one night, half-asleep, I found
+a voice that didn't make a sound.
+
+It wasn't loud. It didn't shout.
+It was the kind of quiet you don't figure out.
+It was a street, a lamp, a door, a name —
+and every night, it's just the same.
+
+So if you ever lose the way,
+tune your heart to where we stay.`;
+
+/* ---------- frequency constants ---------- */
+const MINF=880,MAXF=1080,FINALF=1430;   /* 88.0–108.0 tunable, 143.0 finale only */
+
+/* ---------- progress and this session's live stations ---------- */
+const KEY='md_day_18_heard',heard=new Set(),live=new Map();
+try{JSON.parse(localStorage.getItem(KEY)||'[]').forEach(n=>Number.isInteger(n)&&n>0&&n<=100&&heard.add(n))}catch(e){}
+const count=()=>$('count').textContent=heard.size+' / 100 heard';
+function markHeard(id){
+  heard.add(id);count();
+  try{localStorage.setItem(KEY,JSON.stringify([...heard]))}catch(e){}
+}
+count();
+const pool=LINES.map(l=>l.id).filter(id=>!heard.has(id));
+/* all remaining unheard lines placed on random positions in 88.0–108.0 */
+for(let n=pool.length;n>0;n--){
+  let q;do q=MINF+(R()*(MAXF-MINF+1)|0);while(live.has(q));
+  live.set(q,pool.splice(R()*pool.length|0,1)[0]);
+}
+let f=heard.size===100?FINALF:984;
+while(live.has(f))f++;
+let isOpen=false,locked=false,fin=false,shown=null,sweep=null,drag=null,press=null,timer,waits=[],keys={},
+    target=1,fade=.5,sig=0,openedAt=0,yaw=0,pitch=.04;
+
+/* ---------- renderer ---------- */
+const ren=new T.WebGLRenderer({antialias:true});
+ren.setPixelRatio(Math.min(devicePixelRatio,mob?1.3:1.75));
+ren.shadowMap.enabled=true;ren.shadowMap.type=T.PCFSoftShadowMap;
+document.body.prepend(ren.domElement);
+const scene=new T.Scene();scene.background=new T.Color(0x080605);
+const cam=new T.PerspectiveCamera(68,1,.05,40);
+cam.rotation.order='YXZ';cam.position.set(2.6,4.75,-13.2);
+function resize(){
+  const a=innerWidth/innerHeight,tall=a<1;
+  cam.aspect=a;cam.fov=tall?86:68;cam.position.x=tall?2.5:2.6;
+  cam.updateProjectionMatrix();ren.setSize(innerWidth,innerHeight);
+}
+addEventListener('resize',resize);resize();
+
+/* ---------- textures and helpers ---------- */
+function tex(s,draw){
+  const c=document.createElement('canvas');c.width=c.height=s;
+  draw(c.getContext('2d'));
+  const t=new T.CanvasTexture(c);
+  t.wrapS=t.wrapT=T.RepeatWrapping;t.anisotropy=ren.capabilities.getMaxAnisotropy();
+  return t;
+}
+const fill=(g,c,x,y,w,h)=>{g.fillStyle=c;g.fillRect(x,y,w,h)};
+const disc=(g,x,y,r,c)=>{g.fillStyle=c;g.beginPath();g.arc(x,y,r,0,7);g.fill()};
+const plankT=base=>tex(256,g=>{
+  fill(g,base,0,0,256,256);g.strokeStyle='rgba(40,18,5,.25)';
+  for(let y=0;y<256;y+=64){
+    fill(g,`rgba(0,0,0,${R()*.18})`,0,y,256,64);
+    for(let j=0;j<12;j++){const v=y+3+R()*58;g.beginPath();g.moveTo(0,v);g.bezierCurveTo(80,v+R()*8-4,180,v+R()*8-4,256,v);g.stroke()}
+    fill(g,'#0008',0,y,256,2);fill(g,'#0008',R()*256,y,2,64);
+  }
+});
+function M(c,o={}){return new T.MeshPhongMaterial(Object.assign({shininess:8,specular:0x111111},c.isTexture?{map:c}:{color:c},o))}
+const wood=M(plankT('#94603a'),{shininess:30}),dark=M(plankT('#4a2c1c')),white=M(0xe8e2d6),
+brass=M(0xd4a83a,{shininess:90,specular:0xffeeaa}),steel=M(0xc8ced2,{shininess:100,specular:0xffffff}),
+night=M(tex(128,g=>{fill(g,'#514150',0,0,128,128);for(let x=0;x<128;x+=32){fill(g,'#5e4b5b',x,0,11,128);fill(g,'#705c68',x+21,0,1,128)}}));
+function add(g,m,x,y,z,p=scene){
+  const o=new T.Mesh(g,m);o.position.set(x,y,z);o.castShadow=o.receiveShadow=true;p.add(o);return o;
+}
+function B(w,h,d,m,x,y,z,p){
+  const g=new T.BoxGeometry(w,h,d),u=g.attributes.uv,D=[d,h,d,h,w,d,w,d,w,h,w,h];
+  for(let i=0;i<24;i++)u.setXY(i,u.getX(i)*D[(i>>2)*2]/2,u.getY(i)*D[(i>>2)*2+1]/2);
+  return add(g,m,x,y,z,p);
+}
+const Cy=(a,b,h,m,x,y,z,p)=>add(new T.CylinderGeometry(a,b,h,14),m,x,y,z,p);
+const Sp=(r,m,x,y,z,p,sx=1,sy=1,sz=1)=>{const o=add(new T.SphereGeometry(r,12,9),m,x,y,z,p);o.scale.set(sx,sy,sz);return o};
+
+/* ---------- Day 17 bedroom (no bed, no nightstand) ---------- */
+B(8.4,.1,6.2,M(plankT('#76492a')),0,3.55,-13);
+B(8.4,.15,6.2,night,0,6.87,-13);
+for(const s of[-1,1]){
+  B(.2,3.3,5.9,night,s*4.1,5.2,-12.95);
+  B(2.8,3.3,.15,night,s*2.6,5.2,-10.02);
+  B(.1,2.7,.26,wood,s*1.2,4.95,-10.02);
+}
+B(8,3.3,.15,night,0,5.2,-15.825);
+B(2.4,.5,.15,night,0,6.6,-10.02);B(2.5,.14,.26,wood,0,6.3,-10.02);
+B(2.4,.1,3,wood,0,3.55,-8.4);B(.08,.08,3,dark,1.1,4.5,-8.4);
+
+/* desk and the chair you sit on */
+B(.82,.08,2,M(plankT('#5a3520'),{shininess:40,specular:0x333333}),3.55,4.4,-13.2);
+for(const x of[3.2,3.9])for(const z of[-14.13,-12.27])B(.08,.77,.08,dark,x,3.98,z);
+B(.66,.48,.62,dark,3.6,4.12,-13.8);
+for(const y of[4,4.24]){B(.025,.19,.54,wood,3.26,y,-13.8);Sp(.03,brass,3.23,y,-13.8)}
+B(.46,.06,.46,wood,2.6,4.06,-13.2);B(.05,.62,.46,wood,2.37,4.4,-13.2);
+for(const x of[2.4,2.8])for(const z of[-13.39,-13.01])B(.05,.46,.05,dark,x,3.83,z);
+
+/* ---------- radio ---------- */
+const radio=new T.Group();radio.position.set(3.65,4.44,-13.2);radio.rotation.y=-PI/2;scene.add(radio);
+B(.7,.4,.24,wood,0,.2,0,radio);B(.74,.04,.27,dark,0,.41,0,radio);B(.74,.04,.27,dark,0,.02,0,radio);
+add(new T.PlaneGeometry(.34,.29),M(tex(128,g=>{
+  fill(g,'#2a1c12',0,0,128,128);
+  for(let x=6;x<128;x+=10)for(let y=6;y<128;y+=10)disc(g,x,y,2.6,'#9a7750');
+})),-.14,.21,.122,radio);
+const faceM=new T.MeshBasicMaterial({map:tex(128,g=>{
+  const q=g.createRadialGradient(64,64,4,64,64,64);q.addColorStop(0,'#ffe29a');q.addColorStop(1,'#e57c12');
+  fill(g,q,0,0,128,128);
+  for(let i=0;i<24;i++){g.save();g.translate(64,64);g.rotate(i*PI/12);fill(g,'#5a2c00',-1,-58,2,9);g.restore()}
+})});
+add(new T.CircleGeometry(.09,28),faceM,.18,.25,.123,radio);
+add(new T.TorusGeometry(.092,.01,8,28),brass,.18,.25,.124,radio);
+const needle=new T.Group();needle.position.set(.18,.25,.128);radio.add(needle);
+B(.007,.075,.004,dark,0,.033,0,needle);
+for(const x of[.11,.25])Cy(.025,.025,.045,brass,x,.09,.135,radio).rotation.x=PI/2;
+const hitBox=new T.Box3().setFromObject(radio).expandByScalar(.02);
+Cy(.006,.006,.55,steel,.3,.66,-.15,radio).rotation.set(-.35,0,-.1);
+/* pink rings and the little bat keychain */
+const band=M(0xff9cc8,{shininess:120,specular:0xffffff}),
+gem=M(0xff4fa3,{emissive:0x661540,shininess:200,specular:0xffffff,flatShading:true});
+for(const z of[-13.13,-12.99]){
+  add(new T.TorusGeometry(.042,.01,8,22),band,3.29,4.452,z).rotation.x=PI/2;
+  add(new T.OctahedronGeometry(.02),gem,3.248,4.476,z);
+}
+const black=M(0x17151f,{shininess:45,specular:0x555555}),bat=new T.Group();
+bat.position.set(3.3,4.47,-12.74);scene.add(bat);
+Sp(.035,black,0,0,0,bat,1,.75,1);
+for(const s of[-1,1]){
+  Cy(0,.013,.04,black,-.012,.03,s*.022,bat);
+  Sp(.04,black,.01,0,s*.055,bat,.65,.14,1.25).rotation.y=s*.35;
+  Sp(.006,white,-.032,.01,s*.012,bat);
+}
+add(new T.TorusGeometry(.032,.005,6,18),steel,.065,-.015,0,bat).rotation.x=PI/2;
+
+/* four bear photos */
+function bears(k){return tex(256,g=>{
+  const poly=(c,p)=>{g.fillStyle=c;g.beginPath();p.forEach((q,i)=>g[i?'lineTo':'moveTo'](q[0],q[1]));g.fill()};
+  fill(g,['#bfe3ff','#ffd9e6','#d8f2c8','#ffe7b8'][k],0,0,256,256);
+  if(k==0){
+    g.strokeStyle='#75639a';g.lineWidth=5;g.beginPath();g.arc(128,110,90,0,7);g.stroke();
+    for(let i=0;i<8;i++){
+      const x=128+90*Math.cos(i*.785),y=110+90*Math.sin(i*.785);
+      g.beginPath();g.moveTo(128,110);g.lineTo(x,y);g.stroke();disc(g,x,y,12,['#f66','#fc3','#5bd','#8c6'][i%4]);
+    }
+  }
+  const bear=(x,y,c,girl)=>{
+    disc(g,x,y+48,34,c);
+    for(const d of[-27,27]){disc(g,x+d,y-27,14,c);disc(g,x+d,y-27,7,'#e7b58e')}
+    disc(g,x,y,36,c);disc(g,x,y+12,15,'#f3d9bd');disc(g,x,y+6,5,'#3a2418');
+    for(const d of[-1,1]){disc(g,x+d*13,y-6,4,'#222');disc(g,x+d*23,y+8,6,'#ff7d9499')}
+    if(girl){poly('#e8366f',[[x+18,y-32],[x+2,y-43],[x+2,y-21],[x+34,y-43],[x+34,y-21]]);disc(g,x+18,y-32,5,'#b81b52')}
+    else poly('#f4b400',[[x-20,y-30],[x-23,y-55],[x-10,y-43],[x,y-60],[x+10,y-43],[x+23,y-55],[x+20,y-30]]);
+  };
+  const d=[[96,150,160,150],[105,125,153,138],[76,125,180,125],[70,105,186,105]][k];
+  bear(d[0],d[1],'#94623c',false);bear(d[2],d[3],'#c9956a',true);
+  if(k==0)fill(g,'#d8455f',50,196,156,40);
+  if(k==1){g.strokeStyle='#7d5232';g.lineWidth=17;g.lineCap='round';g.beginPath();g.moveTo(80,172);g.quadraticCurveTo(135,208,186,178);g.stroke()}
+  if(k==3){
+    poly('#f6c04d',[[128,248],[76,170],[180,170]]);fill(g,'#b8752a',74,162,108,12);
+    for(const[x,y]of[[108,188],[146,192],[127,218]])disc(g,x,y,9,'#c0392b');
+  }
+})}
+for(let k=0;k<4;k++){
+  const z=-14.25+k*.7,t=bears(k);
+  B(.04,.6,.6,dark,3.98,5.65,z);
+  add(new T.PlaneGeometry(.5,.5),M(t,{emissive:0x333333,emissiveMap:t}),3.955,5.65,z).rotation.y=-PI/2;
+}
+
+/* ---------- light: the radio is the only source ---------- */
+scene.add(new T.HemisphereLight(0x5a5078,0x1c1008,.28));
+const lamp=new T.PointLight(0xffab58,1,7,1.6);
+lamp.position.set(3.05,4.92,-13.2);lamp.castShadow=true;
+lamp.shadow.mapSize.set(mob?512:1024,mob?512:1024);
+lamp.shadow.camera.near=.05;lamp.shadow.bias=-.004;lamp.shadow.radius=3;
+scene.add(lamp);
+ren.shadowMap.autoUpdate=false;ren.shadowMap.needsUpdate=true;
+
+/* ---------- audio ---------- */
+let ac,master,staticG,muted=false;
+function audio(){
+  try{
+    if(ac){if(ac.state!=='running')ac.resume();return}
+    const A=window.AudioContext||window.webkitAudioContext;if(!A)return;
+    ac=new A();
+    master=ac.createGain();master.gain.value=muted?0:1;master.connect(ac.destination);
+    const len=ac.sampleRate*2,buf=ac.createBuffer(1,len,ac.sampleRate),d=buf.getChannelData(0);
+    for(let i=0;i<len;i++)d[i]=R()*2-1;
+    const out=(node,vol)=>{const g=ac.createGain();g.gain.value=vol;node.connect(g);g.connect(master);return g};
+    const noise=(type,hz,vol)=>{
+      const s=ac.createBufferSource(),q=ac.createBiquadFilter();
+      s.buffer=buf;s.loop=true;q.type=type;q.frequency.value=hz;s.connect(q);s.start();return out(q,vol);
+    };
+    staticG=noise('bandpass',2200,0);
+    noise('lowpass',180,.05);
+    const hum=ac.createOscillator();hum.frequency.value=62;out(hum,.04);hum.start();
+  }catch(e){}
+}
+function chime(){
+  try{
+    if(!ac)return;
+    [659.25,783.99,1046.5].forEach((hz,i)=>{
+      const t=ac.currentTime+i*.15,o=ac.createOscillator(),g=ac.createGain();
+      o.frequency.value=hz;
+      g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.12,t+.02);g.gain.exponentialRampToValueAtTime(.001,t+.5);
+      o.connect(g);g.connect(master);o.start(t);o.stop(t+.55);
+    });
+  }catch(e){}
+}
+addEventListener('touchend',audio);addEventListener('click',audio);
+
+/* ---------- dial ---------- */
+const dial=$('dial'),dg=dial.getContext('2d'),ang=q=>((q-880)/550*300-150)*PI/180;
+const at=(a,r)=>[220+r*Math.sin(a),220-r*Math.cos(a)];
+function stroke(g,a,r1,r2,c,w){g.strokeStyle=c;g.lineWidth=w;g.beginPath();g.moveTo(...at(a,r1));g.lineTo(...at(a,r2));g.stroke()}
+const plate=document.createElement('canvas');plate.width=plate.height=440;
+{
+  const g=plate.getContext('2d');
+  disc(g,220,220,219,'#8a6236');disc(g,220,220,213,'#1c1108');
+  for(let q=880;q<=1430;q++)q%10?stroke(g,ang(q),198,209,'#a8834e',.7):stroke(g,ang(q),188,209,'#ffe2bd',2.5);
+  g.fillStyle='#ffcc66';g.font='bold 22px "Courier New",monospace';g.textAlign='center';g.textBaseline='middle';
+  for(const q of[880,980,1080,1180,1280,1380,1430])g.fillText(q/10,...at(ang(q),167));
+}
+function paint(){
+  $('freq').textContent=(f/10).toFixed(1);
+  needle.rotation.z=-ang(f);
+  const k=(f-880)*PI/72,q=dg.createRadialGradient(180,170,10,220,220,135);
+  q.addColorStop(0,'#8a5a32');q.addColorStop(1,'#2e1a0c');
+  dg.clearRect(0,0,440,440);dg.drawImage(plate,0,0);
+  disc(dg,220,220,132,q);
+  for(let i=0;i<40;i++)stroke(dg,k+i*PI/20,118,130,'#b88a3a',3);
+  disc(dg,...at(k,80),16,'#120a04');
+  disc(dg,220,220,34,'#d4a83a');
+  stroke(dg,ang(f),178,215,'#ff6a3d',6);
+}
+paint();
+
+/* ---------- tuner ---------- */
+const lineEl=$('line'),nosig=$('nosig'),stat=$('status'),poemEl=$('poem'),tuner=$('tuner'),dotEl=$('dot');
+poemEl.innerHTML=POEM.split('\n').map(s=>s?`<p>${s}</p>`:'<br>').join('')+'<button id="cr">Close radio</button>';
+const parts=[...poemEl.querySelectorAll('p,button')];
+function hidePoem(){
+  waits.forEach(clearTimeout);waits=[];
+  poemEl.classList.remove('on');parts.forEach(e=>e.classList.remove('in'));
+}
+function showPoem(){
+  hidePoem();clearTimeout(timer);
+  locked=true;shown=null;target=0;fade=1.5;
+  lineEl.classList.remove('show');nosig.classList.remove('show');
+  stat.textContent='Signal locked';
+  poemEl.scrollTop=0;poemEl.classList.add('on');
+  parts.forEach((e,i)=>waits.push(setTimeout(()=>{
+    e.classList.add('in');
+    const y=e.offsetTop+e.offsetHeight+18-poemEl.clientHeight;
+    if(y>poemEl.scrollTop)poemEl.scrollTo({top:y,behavior:'smooth'});
+  },400*(i+1))));
+}
+function arrive(){
+  clearTimeout(timer);
+  if(f===FINALF&&heard.size===100)return showPoem();
+  const id=live.get(f);
+  fade=.5;target=id?0:1;stat.textContent='Tuning…';
+  if(!id){timer=setTimeout(()=>{stat.textContent='Static';nosig.classList.add('show')},300);return}
+  nosig.classList.remove('show');
+  timer=setTimeout(()=>{chime();timer=setTimeout(reveal,450,id)},500);
+}
+function reveal(id){
+  shown=id;lineEl.textContent=LINES[id-1].text;lineEl.classList.add('show');
+  stat.textContent='Signal locked';
+  if(heard.size===99&&!heard.has(id)){
+    markHeard(id);locked=fin=true;
+    timer=setTimeout(()=>{
+      shown=null;lineEl.classList.remove('show');
+      target=1;stat.textContent='Tuning…';
+      sweep={from:f,start:performance.now()};
+    },5800);
+  }
+}
+function tune(n){
+  n=Math.max(MINF,Math.min(MAXF,n));
+  if(!isOpen||locked||n===f)return;
+  clearTimeout(timer);
+  if(shown){markHeard(shown);live.delete(f);shown=null}
+  lineEl.classList.remove('show');
+  f=n;paint();arrive();
+}
+function scan(){
+  let n;do n=MINF+(R()*(MAXF-MINF+1)|0);while(n===f);
+  tune(n);
+}
+function openTuner(){
+  isOpen=true;keys={};openedAt=performance.now();
+  try{localStorage.setItem('md_day_18_opened','true')}catch(e){}
+  tuner.classList.add('on');dotEl.style.display='none';
+  if(fin){f=FINALF;paint()}
+  arrive();
+}
+function closeTuner(){
+  isOpen=false;drag=sweep=null;keys={};clearTimeout(timer);
+  if(shown){markHeard(shown);shown=null}
+  hidePoem();lineEl.classList.remove('show');nosig.classList.remove('show');
+  tuner.classList.remove('on');dotEl.style.display='';
+}
+
+/* ---------- input ---------- */
+const cv=ren.domElement,ray=new T.Raycaster();
+const aimed=()=>{ray.setFromCamera({x:0,y:0},cam);return ray.ray.intersectsBox(hitBox)};
+cv.addEventListener('pointerdown',e=>{
+  audio();if(e.button)return;
+  press={id:e.pointerId,x:e.clientX,y:e.clientY,moved:0};cv.setPointerCapture(e.pointerId);
+});
+cv.addEventListener('pointermove',e=>{
+  if(!press||e.pointerId!==press.id||isOpen)return;
+  const dx=e.clientX-press.x,dy=e.clientY-press.y;
+  press.x=e.clientX;press.y=e.clientY;press.moved+=Math.abs(dx)+Math.abs(dy);
+  yaw-=dx*.004;pitch-=dy*.004;
+});
+cv.addEventListener('pointerup',e=>{
+  if(!press||e.pointerId!==press.id)return;
+  const tap=press.moved<8;press=null;audio();
+  if(tap&&!isOpen&&aimed())openTuner();
+});
+cv.addEventListener('lostpointercapture',()=>press=null);
+addEventListener('contextmenu',e=>e.preventDefault());
+addEventListener('keydown',e=>{
+  audio();
+  if(!isOpen){keys[e.code]=1;return}
+  if(e.code==='ArrowLeft')tune(f-1);
+  else if(e.code==='ArrowRight')tune(f+1);
+  else if((e.code==='ArrowUp'||e.code==='ArrowDown')&&!e.repeat)scan();
+  else if(e.code==='Escape')closeTuner();
+});
+addEventListener('keyup',e=>delete keys[e.code]);
+addEventListener('blur',()=>keys={});
+
+const fresh=()=>performance.now()-openedAt>350;
+$('up').onclick=$('dn').onclick=()=>fresh()&&scan();
+$('x').onclick=$('cr').onclick=()=>fresh()&&closeTuner();
+$('mute').onclick=()=>{
+  if(!fresh())return;
+  muted=!muted;$('mute').classList.toggle('off',muted);
+  if(master)master.gain.value=muted?0:1;
+};
+
+function pointerAngle(e){
+  const r=dial.getBoundingClientRect(),x=e.clientX-r.left-r.width/2,y=e.clientY-r.top-r.height/2;
+  return Math.hypot(x,y)<12?null:Math.atan2(y,x);
+}
+dial.addEventListener('pointerdown',e=>{
+  audio();dial.setPointerCapture(e.pointerId);
+  drag={id:e.pointerId,a:pointerAngle(e),turn:0};
+});
+dial.addEventListener('pointermove',e=>{
+  if(!drag||e.pointerId!==drag.id)return;
+  const a=pointerAngle(e);
+  if(a!==null&&drag.a!==null){
+    drag.turn+=Math.atan2(Math.sin(a-drag.a),Math.cos(a-drag.a));
+    const n=Math.trunc(drag.turn*72/PI);
+    if(n){drag.turn-=n*PI/72;tune(f+n)}
+  }
+  drag.a=a;
+});
+dial.addEventListener('lostpointercapture',()=>drag=null);
+
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden&&shown)markHeard(shown);
+  try{if(ac)document.hidden?ac.suspend():ac.resume()}catch(e){}
+});
+addEventListener('pagehide',()=>shown&&markHeard(shown));
+
+/* ---------- loop ---------- */
+const clock=new T.Clock(),bars=[...$('meter').children];
+let nextMeter=0;
+function loop(){
+  requestAnimationFrame(loop);
+  const dt=Math.min(clock.getDelta(),.05),t=clock.elapsedTime,pulse=.5+.5*Math.sin(t*1.8);
+  if(!isOpen){
+    yaw-=((keys.KeyD||keys.ArrowRight||0)-(keys.KeyA||keys.ArrowLeft||0))*dt*1.3;
+    pitch+=((keys.KeyW||keys.ArrowUp||0)-(keys.KeyS||keys.ArrowDown||0))*dt*1.3;
+  }
+  yaw=Math.max(-.873,Math.min(.873,yaw));
+  pitch=Math.max(-.175,Math.min(.611,pitch));
+  cam.rotation.set(pitch,yaw-PI/2,0);cam.updateMatrixWorld();
+  lamp.intensity=.7+pulse*.5+R()*.03;
+  faceM.color.setScalar(.65+pulse*.35);
+  if(sweep){
+    const k=Math.min(1,(performance.now()-sweep.start)/3200);
+    f=Math.round(sweep.from+(FINALF-sweep.from)*k*k*(3-2*k));paint();
+    if(k===1){sweep=null;showPoem()}
+  }
+  sig+=Math.max(-dt/fade,Math.min(dt*5,(isOpen?target:0)-sig));
+  if(staticG)staticG.gain.value=sig*(.1+R()*.05);
+  if(isOpen&&t>nextMeter){
+    nextMeter=t+.1;
+    const lit=Math.round(sig*5-R()*.6);
+    bars.forEach((b,i)=>b.classList.toggle('on',i<lit));
+  }
+  if(!isOpen)dotEl.classList.toggle('hot',aimed());
+  ren.render(scene,cam);
+}
+loop();
+</script>
+</body>
+</html>
